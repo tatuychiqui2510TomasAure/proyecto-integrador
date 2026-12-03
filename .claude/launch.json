@@ -1,0 +1,8 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "db", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "plataforma-practicas/backend", "run", "db:local"], "port": 5433 },
+    { "name": "api", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "plataforma-practicas/backend", "run", "dev"], "port": 4000 },
+    { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["--prefix", "plataforma-practicas/frontend", "run", "dev"], "port": 5173 }
+  ]
+}
