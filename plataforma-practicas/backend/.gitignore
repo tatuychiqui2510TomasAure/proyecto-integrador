@@ -1,0 +1,9 @@
+node_modules
+dist
+.env
+uploads
+.pgdata
+.pgdata-test
+.pgdata-test-uploads
+.pgdata-e2e
+.uploads-e2e

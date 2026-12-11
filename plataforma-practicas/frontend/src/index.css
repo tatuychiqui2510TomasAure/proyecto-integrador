@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+@theme {
+  --color-marca-50: #eef4fb;
+  --color-marca-100: #d6e4f5;
+  --color-marca-600: #1f5fa8;
+  --color-marca-700: #194c86;
+  --color-marca-800: #133a66;
+}
+
+body {
+  @apply bg-slate-50 text-slate-800 antialiased;
+}
+
+/* Tailwind 4 usa currentColor como color de borde por defecto; se deja un gris suave. */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-slate-200);
+  }
+}

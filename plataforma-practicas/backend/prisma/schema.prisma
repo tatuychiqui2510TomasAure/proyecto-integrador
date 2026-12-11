@@ -1,0 +1,304 @@
+// Modelo de datos de la Plataforma para Gestión de Prácticas Profesionales.
+// Sigue el diagrama de clases UML de la Actividad 1: Usuario es la clase base y
+// Estudiante, UsuarioEmpresa y Coordinador son perfiles 1 a 1 (una tabla por subtipo).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  ESTUDIANTE
+  EMPRESA
+  COORDINADOR
+}
+
+enum EstadoRegistro {
+  PENDIENTE
+  APROBADA
+  RECHAZADA
+}
+
+enum Modalidad {
+  PRESENCIAL
+  REMOTA
+  HIBRIDA
+}
+
+enum EstadoOferta {
+  ABIERTA
+  CERRADA
+}
+
+enum EstadoPostulacion {
+  POSTULADO
+  EN_REVISION
+  PRESELECCIONADO
+  ACEPTADO
+  EN_EJECUCION
+  EN_EVALUACION
+  FINALIZADA
+  CERRADA
+}
+
+enum TipoDocumento {
+  PLAN_TRABAJO
+  INFORME_AVANCE
+  INFORME_FINAL
+}
+
+enum EstadoDocumento {
+  EN_REVISION
+  APROBADO
+  DEVUELTO
+}
+
+// ---------- Actividad 2: usuarios, roles, empresas y convenios ----------
+
+model Usuario {
+  id             Int       @id @default(autoincrement())
+  correo         String    @unique
+  contrasenaHash String
+  nombre         String
+  rol            Rol
+  activo         Boolean   @default(true)
+  aceptaPolitica DateTime? // RNF-06: fecha en que aceptó la política de datos (Ley 1581 de 2012)
+  creadoEn       DateTime  @default(now())
+  actualizadoEn  DateTime  @updatedAt
+
+  estudiante     Estudiante?
+  usuarioEmpresa UsuarioEmpresa?
+  coordinador    Coordinador?
+  tokens         TokenRecuperacion[]
+  bitacora       Bitacora[]
+  historial      HistorialEstado[]
+  notificaciones Notificacion[]
+  revisiones     Documento[]         @relation("DocumentosRevisados")
+  evaluaciones   Evaluacion[]
+}
+
+// RNF-05: los programas y sus requisitos (RN-01) se registran como datos, no en el código.
+model Programa {
+  id              Int     @id @default(autoincrement())
+  nombre          String  @unique
+  creditosMinimos Int
+  promedioMinimo  Decimal @db.Decimal(3, 2)
+  activo          Boolean @default(true)
+
+  estudiantes Estudiante[]
+  ofertas     Oferta[]
+}
+
+model Estudiante {
+  usuarioId    Int     @id
+  codigo       String  @unique
+  programaId   Int
+  semestre     Int?
+  creditos     Int     @default(0)
+  promedio     Decimal @default(0) @db.Decimal(3, 2)
+  telefono     String?
+  hojaVidaRuta String?
+
+  usuario       Usuario       @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  programa      Programa      @relation(fields: [programaId], references: [id])
+  postulaciones Postulacion[]
+}
+
+model Empresa {
+  id           Int            @id @default(autoincrement())
+  nit          String         @unique
+  razonSocial  String
+  sector       String
+  direccion    String
+  telefono     String
+  estado       EstadoRegistro @default(PENDIENTE)
+  causaRechazo String?
+  creadoEn     DateTime       @default(now())
+
+  usuarios  UsuarioEmpresa[]
+  convenios Convenio[]
+  ofertas   Oferta[]
+}
+
+model UsuarioEmpresa {
+  usuarioId Int     @id
+  empresaId Int
+  cargo     String
+  esTutor   Boolean @default(false)
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+}
+
+model Coordinador {
+  usuarioId Int @id
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+}
+
+model Convenio {
+  id           Int       @id @default(autoincrement())
+  empresaId    Int
+  numero       String    @unique
+  fechaInicio  DateTime  @db.Date
+  fechaFin     DateTime  @db.Date
+  soporteRuta  String
+  avisoEnviado DateTime? // RF-08: cuándo se avisó que vence en 30 días
+  creadoEn     DateTime  @default(now())
+
+  empresa Empresa @relation(fields: [empresaId], references: [id])
+}
+
+// RF-02: el token se guarda como hash SHA-256; el valor real solo viaja en el correo.
+model TokenRecuperacion {
+  id        Int       @id @default(autoincrement())
+  usuarioId Int
+  tokenHash String    @unique
+  expira    DateTime
+  usadoEn   DateTime?
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+}
+
+// RF-24 / RN-09: bitácora general de acciones; nunca se borra.
+model Bitacora {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int?
+  accion    String
+  entidad   String
+  entidadId Int?
+  detalle   Json?
+  fecha     DateTime @default(now())
+
+  usuario Usuario? @relation(fields: [usuarioId], references: [id])
+
+  @@index([entidad, entidadId])
+}
+
+// ---------- Actividad 3: ofertas, postulaciones y flujo de estados ----------
+
+model Oferta {
+  id          Int          @id @default(autoincrement())
+  empresaId   Int
+  titulo      String
+  descripcion String
+  perfil      String
+  modalidad   Modalidad
+  ciudad      String
+  cupos       Int
+  fechaLimite DateTime
+  estado      EstadoOferta @default(ABIERTA)
+  creadoEn    DateTime     @default(now())
+
+  empresa       Empresa       @relation(fields: [empresaId], references: [id])
+  programas     Programa[]
+  postulaciones Postulacion[]
+
+  @@index([estado, fechaLimite])
+}
+
+model Postulacion {
+  id              Int               @id @default(autoincrement())
+  estudianteId    Int
+  ofertaId        Int
+  fecha           DateTime          @default(now())
+  estado          EstadoPostulacion @default(POSTULADO)
+  causaCierre     String?
+  hojaVidaRuta    String
+  soporteRuta     String?
+  fechaEntrevista DateTime?
+
+  estudiante Estudiante        @relation(fields: [estudianteId], references: [usuarioId])
+  oferta     Oferta            @relation(fields: [ofertaId], references: [id])
+  historial  HistorialEstado[]
+  practica   Practica?
+
+  @@unique([estudianteId, ofertaId])
+}
+
+model HistorialEstado {
+  id            Int                @id @default(autoincrement())
+  postulacionId Int
+  anterior      EstadoPostulacion?
+  nuevo         EstadoPostulacion
+  usuarioId     Int
+  causa         String?
+  fechaHora     DateTime           @default(now())
+
+  postulacion Postulacion @relation(fields: [postulacionId], references: [id], onDelete: Restrict)
+  usuario     Usuario     @relation(fields: [usuarioId], references: [id])
+}
+
+model Practica {
+  id              Int       @id @default(autoincrement())
+  postulacionId   Int       @unique
+  fechaInicio     DateTime?
+  fechaFin        DateTime?
+  notaFinal       Decimal?  @db.Decimal(3, 2)
+  pazYSalvoCodigo String?   @unique // HU-16 / RF-21: código para verificar el paz y salvo
+  pazYSalvoEn     DateTime?
+
+  postulacion  Postulacion  @relation(fields: [postulacionId], references: [id])
+  documentos   Documento[]
+  evaluaciones Evaluacion[]
+}
+
+enum TipoEvaluacion {
+  EMPRESA
+  COORDINACION
+}
+
+// HU-16 / RF-19 y RF-20: rúbrica de la empresa y evaluación académica. Una de cada tipo
+// por práctica; la nota final se consolida solo con las dos (RN-08).
+model Evaluacion {
+  id              Int            @id @default(autoincrement())
+  practicaId      Int
+  tipo            TipoEvaluacion
+  evaluadorId     Int
+  criterios       Json // { clave del criterio: nota de 0,0 a 5,0 }
+  nota            Decimal        @db.Decimal(3, 2)
+  fortalezas      String?
+  aspectosMejorar String?
+  creadoEn        DateTime       @default(now())
+
+  practica  Practica @relation(fields: [practicaId], references: [id], onDelete: Cascade)
+  evaluador Usuario  @relation(fields: [evaluadorId], references: [id])
+
+  @@unique([practicaId, tipo])
+}
+
+model Documento {
+  id            Int             @id @default(autoincrement())
+  practicaId    Int
+  tipo          TipoDocumento
+  archivoRuta   String
+  estado        EstadoDocumento @default(EN_REVISION)
+  observaciones String?
+  subidoEn      DateTime        @default(now())
+  revisadoEn    DateTime? // HU-15: el historial muestra quién revisó y cuándo
+  revisadoPorId Int?
+
+  practica    Practica @relation(fields: [practicaId], references: [id], onDelete: Cascade)
+  revisadoPor Usuario? @relation("DocumentosRevisados", fields: [revisadoPorId], references: [id])
+}
+
+// ---------- Actividad 4: seguimiento, avisos, evaluación y reportes ----------
+
+// HU-15 / RF-18: aviso dentro de la plataforma; acompaña al correo de cada cambio.
+model Notificacion {
+  id        Int       @id @default(autoincrement())
+  usuarioId Int
+  titulo    String
+  mensaje   String
+  enlace    String?
+  leidaEn   DateTime?
+  creadoEn  DateTime  @default(now())
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@index([usuarioId, leidaEn])
+}

@@ -1,0 +1,12 @@
+{
+  "name": "practicas-e2e",
+  "private": true,
+  "description": "Pruebas de extremo a extremo en el navegador (Playwright) de los tres roles",
+  "scripts": {
+    "test": "playwright test",
+    "informe": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1"
+  }
+}
